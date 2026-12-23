@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "159941 posture forecast",
-    "description": "Predicts 159941 (GF NASDAQ-100 ETF) by default at 09:00 premarket and 10:30 intraday each trading day as one of four postures: / steady rise, \\ steady fall, v dip then rally, ^ rally then fade. Both times are configurable. Every run pulls the latest strategy from the Gitee dsh-finance-core repository, prioritising overnight QQQ, recent-five-day four-state anti-repetition, the three-day QQQ-vs-159941 catch-up gap, and A-share preference from STAR 50, SSE Composite and SZSE Component. The page shows probabilities, evidence and ATR-based watch levels and manages both daily schedules. Research only; not investment advice."
+    "description": "Predicts 159941 (GF NASDAQ-100 ETF) by default at 09:00 premarket and 10:30 intraday each trading day as one of four postures: / steady rise, \\ steady fall, v dip then rally, ^ rally then fade. Both times are configurable. The core repository URL, access token and the edit-core-strategy entry URL are configurable too; by default every run pulls the latest strategy from the Gitee dsh-finance-core repository. The model prioritises overnight QQQ, recent-five-day four-state anti-repetition, the three-day QQQ-vs-159941 catch-up gap, and A-share preference from STAR 50, SSE Composite and SZSE Component. The page shows probabilities, evidence and ATR-based watch levels and manages both daily schedules. Research only; not investment advice."
   }
 }
