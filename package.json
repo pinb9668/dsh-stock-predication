@@ -1,0 +1,51 @@
+{
+  "name": "@pcbaby/dsh-stock-predication",
+  "version": "1.1.0",
+  "private": true,
+  "description": "Daily 09:00 and 10:30 four-state posture prediction for 159941 (纳指ETF广发), with a strictly ordered QQQ, five-day anti-repeat, catch-up gap and A-share preference model loaded from Gitee on every run.",
+  "type": "module",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://gitee.com/pcbaby/dsh-stock-predication.git"
+  },
+  "homepage": "https://gitee.com/pcbaby/dsh-stock-predication",
+  "keywords": [
+    "dsh",
+    "deepseek-harness",
+    "plugin",
+    "finance",
+    "159941",
+    "nasdaq-etf"
+  ],
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg"
+  },
+  "files": [
+    "index.js",
+    "client.js",
+    "cordis.patch.yml",
+    "locale/*.json",
+    "icon.svg",
+    "calendar-cn.json",
+    "README.md",
+    "LICENSE"
+  ],
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "immediately": true,
+      "inject": [
+        "@deepseek-ai/dsh-client-locale",
+        "@deepseek-ai/dsh-client-ui-layout",
+        "@deepseek-ai/dsh-client-ui-sidebar"
+      ]
+    }
+  }
+}
