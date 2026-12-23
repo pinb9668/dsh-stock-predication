@@ -20,7 +20,7 @@ import { promisify } from 'node:util'
 
 const execFileAsync = promisify(execFile)
 
-export const name = '@pcbaby/dsh-stock-predication'
+export const name = '@morgan9668/dsh-stock-predication'
 
 /** Tool registration is the one hard dependency; everything else is optional. */
 export const inject = ['tools']
