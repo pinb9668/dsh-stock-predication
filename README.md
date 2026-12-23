@@ -13,7 +13,7 @@ DeepSeek Harness 插件：默认每个交易日 **09:00（盘前）** 与 **10:3
 
 ## 核心特点
 
-- **核心思路在 Gitee，不在插件里写死。** 每次预测前都会从 [dsh-finance-core](https://gitee.com/pcbaby/dsh-finance-core) 执行 `git fetch`，校验并加载最新的 `strategy.json` 与交易日历。
+- **核心思路仓库可配置，不在插件里写死。** 默认从 [dsh-finance-core](https://gitee.com/pcbaby/dsh-finance-core) 执行 `git fetch`；可在页面改为任意 Git 仓库地址。每次预测前都会校验并加载最新的 `strategy.json` 与交易日历。
 - **按优先级使用数据。** 隔夜 QQQ > 最近 5 日四态反重复 > 最近 3 日 QQQ 与 159941 补涨/补跌差 > 科创50/上证/深证成指代表的国内资金偏好。
 - **盘前与盘中双时段。** 盘前只用当日开盘前已完结的数据；盘中额外使用 09:30 至配置时点（默认 10:30）的三大 A 股指数 5 分钟线。
 - **可配置的自动预测时间。** 页面“预测时间”输入框可修改盘前与盘中时间；保存后同步更新两个 DSH 每日计划任务。
@@ -28,16 +28,16 @@ DeepSeek Harness 插件：默认每个交易日 **09:00（盘前）** 与 **10:3
 2. 查看主卡片：时段（盘前/盘中）、大号态势符号、模型置信度、四态概率条、判断依据、做 T 观察位（前收 / 关注区间 / 扩展区间 / ATR14）和失效条件。
 3. **每日自动预测** 开关：控制两个 DSH 计划任务；开启后显示每个任务的下次运行时间。
 4. **预测时间**：默认 `09:00` 盘前、`10:30` 盘中；修改后点击 **保存时间**，插件会更新两个任务的标题、提示词和 timing。
-5. **预测核心** 卡片：显示当前策略版本、Git 提交、同步时间和 `Gitee 最新` / `缓存回退`。
+5. **预测核心** 卡片：可配置核心仓库地址、访问令牌和“修改核心思路”入口 URL；同时显示当前策略版本、Git 提交、同步时间和 `远端最新` / `缓存回退`。
 6. **历史预测**：保留最近 120 条本地记录，页面展示最近 10 条；同一天可分别有盘前、盘中两条。
 
 ## Agent 工具：`finance_159941`
 
 | action | 作用 |
 |---|---|
-| `predict` | 同步 Gitee 核心 + 拉取行情 + 生成四态；可选 `slot="premarket"` 或 `slot="intraday"`；省略时按当前时间自动选择。休市时返回 `marketClosed` |
+| `predict` | 同步配置的核心仓库 + 拉取行情 + 生成四态；可选 `slot="premarket"` 或 `slot="intraday"`；省略时按当前时间自动选择。休市时返回 `marketClosed` |
 | `status` | 当前核心、两个计划任务、上次预测和今日已预测时段 |
-| `sync_core` | 只刷新并校验 Gitee 核心 |
+| `sync_core` | 只刷新并校验配置的核心仓库 |
 | `history` | 返回最近预测记录；`limit` 取 1–30 |
 | `schedule_status` | 查看盘前/盘中两个每日计划任务与配置时间 |
 | `configure_schedule` | 用 `premarketTime`、`intradayTime` 修改两个每日预测时间（`HH:mm`），并同步更新 DSH 计划任务 |
@@ -74,7 +74,17 @@ git clone https://github.com/pinb9668/dsh-stock-predication.git
 dsh plugin --profile <name> add file:/absolute/path/to/dsh-stock-predication
 ```
 
-npm 包发布后的前 24 小时内，pnpm 可能仍解析到旧版本；需要立即安装时可显式指定 `@morgan9668/dsh-stock-predication@1.1.0`。本包不运行安装脚本，不引入第三方依赖。
+npm 包发布后的前 24 小时内，pnpm 可能仍解析到旧版本；需要立即安装时可显式指定 `@morgan9668/dsh-stock-predication@1.2.0`。本包不运行安装脚本，不引入第三方依赖。
+
+## 核心仓库、令牌与修改入口
+
+在页面 **预测核心** 卡片中可以配置：
+
+- **核心思路仓库地址**：默认 `https://gitee.com/pcbaby/dsh-finance-core.git`，支持 https/http/ssh/git 或 `git@host:path` 形式。
+- **访问令牌**：可选；用于私有核心仓库的 clone/fetch。令牌通过 DSH `credentials` 服务保存到 `dsh-stock-predication/core-token` 记录，不写入 `state.json`、源码或日志；页面只显示“已设置/未设置”和脱敏预览。留空保存表示保持原令牌，点击“清除令牌”可删除。
+- **修改核心思路入口 URL**：点击“修改核心思路 ↗”打开的网页；默认 `https://gitee.com/pcbaby/dsh-finance-core/edit/master/strategy.json`，可改为 GitHub 或自建 Git 的在线编辑地址。
+
+保存核心仓库配置后，点击 **同步核心** 或下一次预测即可验证并加载；切换仓库地址会清空旧仓库缓存和回退策略，避免把旧仓库策略误用于新仓库。
 
 ## 自动预测与时间配置
 
@@ -99,7 +109,7 @@ npm 包发布后的前 24 小时内，pnpm 可能仍解析到旧版本；需要�
 |---|---|
 | `dsh-stock-predication/core/` | 核心仓库浅克隆缓存（插件所有，每次预测 `fetch` 后重置） |
 | `dsh-stock-predication/last-good-strategy.json` | 最近一次验证通过的策略，仅作显式缓存回退 |
-| `dsh-stock-predication/state.json` | 核心元数据、预测时间、两个计划任务 id / 开关 / 下次运行时间 |
+| `dsh-stock-predication/state.json` | 核心元数据、核心仓库地址/修改入口、预测时间、两个计划任务 id / 开关 / 下次运行时间 |
 | `dsh-stock-predication/history.json` | 最近 120 条预测记录（含时段） |
 
 ## 数据源与限制
