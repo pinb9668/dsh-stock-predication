@@ -30,6 +30,8 @@ const SYMBOL = '159941'
 const SYMBOL_NAME = '纳指ETF广发'
 const SHANGHAI_TZ = 'Asia/Shanghai'
 const CORE_URL = 'https://gitee.com/pcbaby/dsh-finance-core.git'
+const DEFAULT_CORE_EDIT_URL = 'https://gitee.com/pcbaby/dsh-finance-core/edit/master/strategy.json'
+const CORE_TOKEN_RECORD = 'dsh-stock-predication/core-token'
 const GIT_TIMEOUT_MS = 100_000
 const GIT_LOCAL_TIMEOUT_MS = 30_000
 const DATA_TIMEOUT_MS = 15_000
@@ -63,6 +65,89 @@ function scheduleSlotConfig(slot) {
 
 function validScheduleTime(value) {
   return typeof value === 'string' && /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(value)
+}
+
+function normalizeCoreUrl(value) {
+  const text = typeof value === 'string' ? value.trim() : ''
+  if (text === '' || /\s/.test(text) || /[\u0000-\u001f]/.test(text)) return ''
+  if (/^(?:https?|ssh|git):\/\/[^\s]+$/i.test(text)) return text
+  if (/^git@[^\s:]+:[^\s]+$/.test(text)) return text
+  return ''
+}
+
+function validCoreEditUrl(value) {
+  const text = typeof value === 'string' ? value.trim() : ''
+  if (text === '') return ''
+  try {
+    const url = new URL(text)
+    return url.protocol === 'http:' || url.protocol === 'https:' ? url.href : ''
+  } catch {
+    return ''
+  }
+}
+
+function defaultEditUrlFor(coreUrl) {
+  const base = String(coreUrl ?? '').replace(/\.git$/i, '').replace(/\/+$/, '')
+  try {
+    const host = new URL(base).hostname.toLowerCase()
+    if (host === 'gitee.com' || host.endsWith('.gitee.com')) return `${base}/edit/master/strategy.json`
+    if (host === 'github.com' || host.endsWith('.github.com')) return `${base}/edit/main/strategy.json`
+  } catch {
+    // Non-URL remotes (for example git@host:path) have no derivable web editor.
+  }
+  return base
+}
+
+function configuredCoreUrl(state = readState()) {
+  return normalizeCoreUrl(state.settings?.coreUrl) || CORE_URL
+}
+
+function configuredCoreEditUrl(state = readState()) {
+  const explicit = validCoreEditUrl(state.settings?.coreEditUrl)
+  return explicit || defaultEditUrlFor(configuredCoreUrl(state)) || DEFAULT_CORE_EDIT_URL
+}
+
+function maskToken(token) {
+  if (typeof token !== 'string' || token === '') return ''
+  if (token.length <= 8) return '****'
+  return `${token.slice(0, 4)}…${token.slice(-4)}`
+}
+
+async function readCoreToken(credentials) {
+  if (credentials === undefined) return undefined
+  try {
+    const record = await credentials.readRecord(CORE_TOKEN_RECORD)
+    const value = record?.payload?.value
+    return typeof value === 'string' && value !== '' ? value : undefined
+  } catch {
+    return undefined
+  }
+}
+
+async function writeCoreToken(credentials, value) {
+  if (credentials === undefined) throw new Error('当前 profile 没有 credentials 服务，无法保存核心仓库访问令牌。')
+  if (value === null || value === '') {
+    await credentials.deleteRecord(CORE_TOKEN_RECORD)
+    return
+  }
+  await credentials.modifyRecord(CORE_TOKEN_RECORD, async () => ({ kind: 'grant', payload: { value } }))
+}
+
+function coreAuthEnv(token, repository) {
+  if (typeof token !== 'string' || token === '') return {}
+  let username = 'x-access-token'
+  try {
+    const host = new URL(repository).hostname.toLowerCase()
+    if (host === 'gitee.com' || host.endsWith('.gitee.com')) username = 'oauth2'
+  } catch {
+    // Keep the generic token username for non-URL remotes.
+  }
+  const encoded = Buffer.from(`${username}:${token}`, 'utf8').toString('base64')
+  return {
+    GIT_CONFIG_COUNT: '1',
+    GIT_CONFIG_KEY_0: 'http.extraHeader',
+    GIT_CONFIG_VALUE_0: `Authorization: Basic ${encoded}`,
+  }
 }
 
 function scheduleTimeFor(slot, state = readState()) {
@@ -311,6 +396,8 @@ function blankState() {
     version: 1,
     settings: {
       scheduleTimes: { ...DEFAULT_SCHEDULE_TIMES },
+      coreUrl: CORE_URL,
+      coreEditUrl: DEFAULT_CORE_EDIT_URL,
     },
     core: {
       url: CORE_URL,
@@ -341,6 +428,8 @@ function normalizeState(raw) {
     premarket: validScheduleTime(rawTimes.premarket) ? rawTimes.premarket : DEFAULT_SCHEDULE_TIMES.premarket,
     intraday: validScheduleTime(rawTimes.intraday) ? rawTimes.intraday : DEFAULT_SCHEDULE_TIMES.intraday,
   }
+  const coreUrl = normalizeCoreUrl(rawSettings.coreUrl) || CORE_URL
+  const coreEditUrl = validCoreEditUrl(rawSettings.coreEditUrl) || defaultEditUrlFor(coreUrl) || DEFAULT_CORE_EDIT_URL
   const core = isObject(raw.core) ? raw.core : {}
   const schedule = isObject(raw.schedule) ? raw.schedule : {}
   const rawTasks = isObject(schedule.tasks) ? schedule.tasks : {}
@@ -373,7 +462,7 @@ function normalizeState(raw) {
   }
   return {
     version: 1,
-    settings: { scheduleTimes },
+    settings: { scheduleTimes, coreUrl, coreEditUrl },
     core: {
       ...base.core,
       ...core,
@@ -648,15 +737,16 @@ function strategySummary(strategy) {
 }
 
 // ---------------------------------------------------------------------------
-// Git sync of the Gitee core
+// Git sync of the configured prediction core
 // ---------------------------------------------------------------------------
 
-function gitEnv() {
+function gitEnv(extraEnv = {}) {
   return {
     ...process.env,
     GIT_TERMINAL_PROMPT: '0',
     GIT_HTTP_LOW_SPEED_LIMIT: '1',
     GIT_HTTP_LOW_SPEED_TIME: '20',
+    ...extraEnv,
   }
 }
 
@@ -675,7 +765,7 @@ async function runGit(args, options = {}) {
       timeout,
       maxBuffer: MAX_GIT_BUFFER,
       windowsHide: true,
-      env: gitEnv(),
+      env: gitEnv(options.env),
       ...(options.signal === undefined ? {} : { signal: options.signal }),
     })
     return { ok: true, stdout, stderr, message: '' }
@@ -707,23 +797,25 @@ async function removeDirectoryBestEffort(directory) {
 
 let coreSyncPromise = null
 
-function syncCore(signal) {
+function syncCore(signal, token) {
   if (coreSyncPromise !== null) return coreSyncPromise
-  coreSyncPromise = doSyncCore(signal).finally(() => {
+  coreSyncPromise = doSyncCore(signal, token).finally(() => {
     coreSyncPromise = null
   })
   return coreSyncPromise
 }
 
-async function doSyncCore(signal) {
+async function doSyncCore(signal, token) {
   mkdirSync(dataDir(), { recursive: true })
   const directory = coreDir()
+  const coreUrl = configuredCoreUrl()
+  const authEnv = coreAuthEnv(token, coreUrl)
   let remoteError = ''
   let fetched = false
 
   if (!existsSync(join(directory, '.git'))) {
     if (existsSync(directory)) await removeDirectoryBestEffort(directory)
-    const clone = await runGit(['clone', '--depth', '1', CORE_URL, directory], { timeoutMs: GIT_TIMEOUT_MS, signal })
+    const clone = await runGit(['clone', '--depth', '1', coreUrl, directory], { timeoutMs: GIT_TIMEOUT_MS, signal, env: authEnv })
     if (clone.ok) {
       fetched = true
     } else {
@@ -731,11 +823,11 @@ async function doSyncCore(signal) {
       if (existsSync(directory)) await removeDirectoryBestEffort(directory)
     }
   } else {
-    const setUrl = await runGit(['-C', directory, 'remote', 'set-url', 'origin', CORE_URL], { timeoutMs: GIT_LOCAL_TIMEOUT_MS, signal })
+    const setUrl = await runGit(['-C', directory, 'remote', 'set-url', 'origin', coreUrl], { timeoutMs: GIT_LOCAL_TIMEOUT_MS, signal })
     if (!setUrl.ok) {
       remoteError = `设置核心仓库 origin 失败：${setUrl.message}`
     } else {
-      const fetch = await runGit(['-C', directory, 'fetch', '--depth', '1', 'origin'], { timeoutMs: GIT_TIMEOUT_MS, signal })
+      const fetch = await runGit(['-C', directory, 'fetch', '--depth', '1', 'origin'], { timeoutMs: GIT_TIMEOUT_MS, signal, env: authEnv })
       if (!fetch.ok) {
         remoteError = `git fetch 失败：${fetch.message}`
       } else {
@@ -770,7 +862,7 @@ async function doSyncCore(signal) {
   if (remoteStrategy !== null) {
     writeJsonAtomic(lastGoodStrategyPath(), remoteStrategy)
     const meta = {
-      url: CORE_URL,
+      url: coreUrl,
       commit,
       version: remoteStrategy.version,
       updatedAt: remoteStrategy.updatedAt,
@@ -799,14 +891,14 @@ async function doSyncCore(signal) {
   if (fallback !== null) {
     const previous = readState().core
     const meta = {
-      url: CORE_URL,
+      url: coreUrl,
       commit: previous.commit ?? '',
       version: fallback.version,
       updatedAt: fallback.updatedAt,
       syncedAt: finiteNumber(previous.syncedAt) ? previous.syncedAt : 0,
       fresh: false,
       error: reason,
-      warnings: [`未能从 Gitee 获取最新核心，已回退到最近一次验证通过的缓存：${reason}`],
+      warnings: [`未能从核心仓库获取最新核心，已回退到最近一次验证通过的缓存：${reason}`],
     }
     await withState(state => {
       state.core = meta
@@ -816,7 +908,7 @@ async function doSyncCore(signal) {
   }
 
   const meta = {
-    url: CORE_URL,
+    url: coreUrl,
     commit: '',
     version: '',
     updatedAt: '',
@@ -829,7 +921,7 @@ async function doSyncCore(signal) {
     state.core = meta
     return state
   })
-  const error = new Error(`无法加载预测核心（${CORE_URL}）：${reason}。请确认仓库包含有效的 strategy.json 且当前网络可访问 Gitee。`)
+  const error = new Error(`无法加载预测核心（${coreUrl}）：${reason}。请确认仓库包含有效的 strategy.json 且当前网络可访问该仓库。`)
   error.code = 'CORE_UNAVAILABLE'
   throw error
 }
@@ -1349,8 +1441,8 @@ function computePrediction(strategy, featureSet, coreMeta, dataQualityWarnings, 
     strategyVersion: strategy.version,
     coreCommit: coreMeta.commit,
     coreFresh: coreMeta.fresh === true,
-    coreSource: coreMeta.fresh === true ? 'gitee' : 'cache',
-    coreUrl: CORE_URL,
+    coreSource: coreMeta.fresh === true ? 'remote' : 'cache',
+    coreUrl: coreMeta.url ?? configuredCoreUrl(),
     coreMeta,
     disclaimer: strategy.risk.disclaimer,
   }
@@ -1368,7 +1460,7 @@ function formatPredictionMessage(result) {
     `159941（${SYMBOL_NAME}）${result.date} ${sessionLabel}态势：${result.label} ${result.labelName}（模型置信度：${result.confidenceBand} ${(result.confidence * 100).toFixed(1)}%）`,
     `四态概率：${probText}`,
     `观察位：前收 ${result.levels.prevClose.toFixed(3)}；关注 ${result.levels.watchLow.toFixed(3)}–${result.levels.watchHigh.toFixed(3)}；扩展 ${result.levels.extendedLow.toFixed(3)}–${result.levels.extendedHigh.toFixed(3)}；ATR14 ${result.levels.atr14.toFixed(3)}`,
-    `核心：策略 ${result.strategyVersion} · 提交 ${commit} · ${result.coreFresh ? 'Gitee 最新' : '本地缓存回退'}；数据截至 159941 ${result.dataThrough.etf} / QQQ ${result.dataThrough.nasdaqProxy} / USDCNH ${result.dataThrough.fx} / 科创50 ${result.dataThrough.indices?.star50 || '—'} / 上证 ${result.dataThrough.indices?.sse || '—'} / 深证 ${result.dataThrough.indices?.szse || '—'}`,
+    `核心：策略 ${result.strategyVersion} · 提交 ${commit} · ${result.coreFresh ? '远端最新' : '本地缓存回退'}；数据截至 159941 ${result.dataThrough.etf} / QQQ ${result.dataThrough.nasdaqProxy} / USDCNH ${result.dataThrough.fx} / 科创50 ${result.dataThrough.indices?.star50 || '—'} / 上证 ${result.dataThrough.indices?.sse || '—'} / 深证 ${result.dataThrough.indices?.szse || '—'}`,
     result.disclaimer,
   ].join('\n')
 }
@@ -1413,7 +1505,7 @@ async function doRunPrediction(options = {}) {
   const preMarket = marketStatusForDate(targetDate, preCalendar)
   if (!preMarket.open) return closedResult(targetDate, preMarket, preCalendar, trigger, slot)
 
-  const core = await syncCore(signal)
+  const core = await syncCore(signal, options.token)
   const calendar = currentCalendar()
   const market = marketStatusForDate(targetDate, calendar)
   if (!market.open) return closedResult(targetDate, market, calendar, trigger, slot)
@@ -1683,6 +1775,43 @@ async function configureSchedule(ctx, times) {
   if (readState().schedule.enabled !== false) await bootstrapSchedule(ctx)
 }
 
+async function configureCore(ctx, body) {
+  const current = readState()
+  const oldUrl = configuredCoreUrl(current)
+  const nextUrl = body?.coreUrl === undefined ? oldUrl : normalizeCoreUrl(body.coreUrl)
+  if (nextUrl === '') throw new Error('核心仓库地址必须是非空的 Git URL（支持 https/http/ssh/git 或 git@host:path）')
+  const requestedEdit = body?.coreEditUrl === undefined ? configuredCoreEditUrl(current) : String(body.coreEditUrl ?? '').trim()
+  if (requestedEdit !== '' && !validCoreEditUrl(requestedEdit)) {
+    throw new Error('修改核心思路入口必须是 http(s) URL，或留空使用默认入口')
+  }
+  const nextEdit = validCoreEditUrl(requestedEdit) || defaultEditUrlFor(nextUrl) || DEFAULT_CORE_EDIT_URL
+  const credentials = ctx.get('credentials')
+  if (body?.clearToken === true) {
+    await writeCoreToken(credentials, null)
+  } else if (typeof body?.token === 'string' && body.token.trim() !== '') {
+    await writeCoreToken(credentials, body.token.trim())
+  }
+  const changedUrl = nextUrl !== oldUrl
+  await withState(state => {
+    state.settings = {
+      ...(isObject(state.settings) ? state.settings : {}),
+      coreUrl: nextUrl,
+      coreEditUrl: nextEdit,
+    }
+    if (changedUrl) state.core = { ...blankState().core, url: nextUrl }
+    state.schedule.updatedAt = Date.now()
+    return state
+  })
+  if (changedUrl) {
+    if (existsSync(coreDir())) await removeDirectoryBestEffort(coreDir())
+    try {
+      rmSync(lastGoodStrategyPath(), { force: true })
+    } catch {
+      // A missing cache file is already cleared.
+    }
+  }
+}
+
 // ---------------------------------------------------------------------------
 // Read models shared by HTTP and the Agent tool
 // ---------------------------------------------------------------------------
@@ -1695,6 +1824,7 @@ async function buildView(ctx) {
   const date = shanghaiDate(now)
   const market = marketStatusForDate(date, calendar)
   const schedule = await scheduleView(ctx.get('schedule'), state)
+  const token = await readCoreToken(ctx.get('credentials'))
   const lastPrediction = history.records[0] ?? null
   return {
     ok: true,
@@ -1706,7 +1836,10 @@ async function buildView(ctx) {
       ...(market.open ? {} : { nextTradingDay: nextTradingDay(date, calendar) }),
     },
     config: {
-      coreUrl: CORE_URL,
+      coreUrl: configuredCoreUrl(state),
+      coreEditUrl: configuredCoreEditUrl(state),
+      tokenSet: token !== undefined,
+      tokenPreview: maskToken(token),
       symbol: SYMBOL,
       symbolName: SYMBOL_NAME,
       scheduleTimes: {
@@ -1742,7 +1875,7 @@ const TOOL_PARAMETERS = {
     action: {
       type: 'string',
       enum: TOOL_ACTIONS,
-      description: 'predict: fetch fresh core and market data, then predict today\'s four-state posture for the chosen slot. status: current core, schedules and last prediction. sync_core: refresh the Gitee core only. history: recent prediction records. schedule_status: inspect the configured daily premarket and intraday tasks. configure_schedule: update both daily prediction times.',
+      description: 'predict: fetch fresh core and market data, then predict today\'s four-state posture for the chosen slot. status: current core, schedules and last prediction. sync_core: refresh the configured core repository only. history: recent prediction records. schedule_status: inspect the configured daily premarket and intraday tasks. configure_schedule: update both daily prediction times.',
     },
     slot: {
       type: 'string',
@@ -1786,7 +1919,8 @@ async function dispatchTool(ctx, args, exec) {
   try {
     switch (action) {
       case 'predict': {
-        const result = await runPrediction({ trigger: 'tool', signal: exec?.signal, slot: args?.slot })
+        const token = await readCoreToken(ctx.get('credentials'))
+        const result = await runPrediction({ trigger: 'tool', signal: exec?.signal, slot: args?.slot, token })
         return { ok: true, message: result.message, data: result }
       }
       case 'status': {
@@ -1798,10 +1932,11 @@ async function dispatchTool(ctx, args, exec) {
         return { ok: true, message, data: { date: view.date, market: view.market, core: view.core, schedule: view.schedule, lastPrediction: last, todayHasPrediction: view.todayHasPrediction, todaySlots: view.todaySlots } }
       }
       case 'sync_core': {
-        const { strategy, meta } = await syncCore(exec?.signal)
+        const token = await readCoreToken(ctx.get('credentials'))
+        const { strategy, meta } = await syncCore(exec?.signal, token)
         return {
           ok: true,
-          message: `预测核心已从 Gitee 刷新：策略 ${strategy.version}，提交 ${meta.commit.slice(0, 8)}${meta.fresh ? '' : '（使用缓存回退）'}。`,
+          message: `预测核心已从配置仓库刷新：策略 ${strategy.version}，提交 ${meta.commit.slice(0, 8)}${meta.fresh ? '' : '（使用缓存回退）'}。`,
           data: { core: meta, strategy: strategySummary(strategy) },
         }
       }
@@ -1914,14 +2049,16 @@ function mountRoutes(host, rootCtx) {
 
   route(`${ROUTE_ROOT}/predict`, {
     POST: async body => {
-      const result = await runPrediction({ trigger: 'ui', slot: body?.slot })
+      const token = await readCoreToken(rootCtx.get('credentials'))
+      const result = await runPrediction({ trigger: 'ui', slot: body?.slot, token })
       return { ok: true, result, view: await buildView(rootCtx) }
     },
   })
 
   route(`${ROUTE_ROOT}/sync`, {
     POST: async () => {
-      const { strategy, meta } = await syncCore()
+      const token = await readCoreToken(rootCtx.get('credentials'))
+      const { strategy, meta } = await syncCore(undefined, token)
       return { ok: true, core: meta, strategy: strategySummary(strategy), view: await buildView(rootCtx) }
     },
   })
@@ -1937,6 +2074,13 @@ function mountRoutes(host, rootCtx) {
   route(`${ROUTE_ROOT}/config`, {
     POST: async body => {
       await configureSchedule(rootCtx, body?.scheduleTimes)
+      return { ok: true, view: await buildView(rootCtx) }
+    },
+  })
+
+  route(`${ROUTE_ROOT}/core-config`, {
+    POST: async body => {
+      await configureCore(rootCtx, body)
       return { ok: true, view: await buildView(rootCtx) }
     },
   })
@@ -1961,7 +2105,7 @@ export function apply(ctx) {
     name: 'finance_159941',
     description: [
       'Predict today\'s posture for 159941 (纳指ETF广发, Shenzhen-listed GF NASDAQ-100 ETF) in the configured premarket slot (default 09:00) and intraday slot (default 10:30).',
-      'Every predict call first pulls the latest strategy and trading calendar from https://gitee.com/pcbaby/dsh-finance-core.git. It returns one of four states: / 稳步上涨, \\ 稳步下跌, v 先跌后涨, ^ 先涨后跌.',
+      'Every predict call first pulls the latest strategy and trading calendar from the configured core repository (default https://gitee.com/pcbaby/dsh-finance-core.git). It returns one of four states: / 稳步上涨, \\ 稳步下跌, v 先跌后涨, ^ 先涨后跌.',
       'The core prioritises overnight QQQ, recent-five-day four-state anti-repetition, the three-day QQQ-vs-159941 catch-up gap, and domestic A-share preference from STAR 50, SSE Composite and SZSE Component. The intraday slot additionally uses the 09:30–10:30 5-minute trend of those three indices.',
       'The result includes a probability distribution, model confidence band, evidence, ATR-based watch levels and the core commit. Research only; never investment advice.',
       'Actions: predict (optional slot premarket or intraday); status; sync_core; history; schedule_status; configure_schedule. If today is closed, predict returns marketClosed and does not fabricate a forecast.',
@@ -1985,7 +2129,7 @@ export function apply(ctx) {
       order: 910,
       text: () => [
         '当用户询问 159941（纳指ETF广发）当日涨跌态势、做 T 观察、盘前预测或盘中预测时，优先调用 finance_159941 工具的 predict 动作；需要明确时段时传 slot="premarket" 或 "intraday"（默认盘前 09:00、盘中 10:30，可在页面配置）。',
-        '预测核心由 Gitee 仓库 https://gitee.com/pcbaby/dsh-finance-core.git 维护，每次调用会自动拉取最新策略。',
+        '预测核心仓库地址、访问令牌与“修改核心思路”入口在插件页面的“预测核心”卡片中配置；每次调用会自动拉取该仓库的最新策略。',
         '核心逻辑按优先级使用：隔夜 QQQ 涨跌、最近 5 日四态反重复、近 3 日 QQQ 与 159941 补涨/补跌差、A 股科创50/上证/深证成指的国内资金偏好；盘中时段额外使用 09:30 至配置时点前三大指数实际走势。',
         '必须如实呈现四态概率、模型置信度、数据时间、核心版本与“仅供研究，不构成投资建议”；不要自行编造或改写预测。休市或工具报错时如实说明。',
       ].join(''),
@@ -2035,4 +2179,13 @@ export const __test = {
   buildReasons,
   fetchKlineSeries,
   fetchMarketData,
+  normalizeCoreUrl,
+  defaultEditUrlFor,
+  configuredCoreUrl,
+  configuredCoreEditUrl,
+  coreAuthEnv,
+  readCoreToken,
+  writeCoreToken,
+  configureCore,
+  configureSchedule,
 }
