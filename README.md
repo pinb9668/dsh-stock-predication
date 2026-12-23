@@ -64,11 +64,17 @@ DeepSeek Harness 插件：默认每个交易日 **09:00（盘前）** 与 **10:3
 ### 命令行
 
 ```sh
-git clone https://gitee.com/pcbaby/dsh-stock-predication.git
+dsh plugin --profile <name> add @morgan9668/dsh-stock-predication
+```
+
+也可以从源码安装：
+
+```sh
+git clone https://github.com/pinb9668/dsh-stock-predication.git
 dsh plugin --profile <name> add file:/absolute/path/to/dsh-stock-predication
 ```
 
-把本目录复制到目标机器后安装即可。本包不运行安装脚本，不引入第三方依赖。
+npm 包发布后的前 24 小时内，pnpm 可能仍解析到旧版本；需要立即安装时可显式指定 `@morgan9668/dsh-stock-predication@1.1.0`。本包不运行安装脚本，不引入第三方依赖。
 
 ## 自动预测与时间配置
 
