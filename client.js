@@ -24,10 +24,17 @@ window.__ModuleLoader__.load({
       en: {
         nav: 'Forecast',
         eyebrow: '159941 · GF NASDAQ-100 ETF',
-        title: '159941 posture forecast',
+        title: 'Posture forecast',
         subtitle: 'Premarket and intraday sessions each trading day · strategy pulled from the configured core repository before every run · four-state probabilities are research hypotheses only',
         refresh: 'Refresh',
         refreshing: 'Refreshing…',
+        star: '★ Star this repo',
+        starring: '★ Working…',
+        starTip: 'Star this repository using this machine’s GitHub credentials, then open the repo page',
+        starAlready: 'You already starred this repository — thank you!',
+        starDone: 'Starred using “{source}” — thank you!',
+        starSourceLocal: 'local credentials',
+        starFailed: 'Could not star',
         predictNow: 'Predict now',
         predicting: 'Predicting…',
         sync: 'Sync core',
@@ -103,10 +110,17 @@ window.__ModuleLoader__.load({
       zh: {
         nav: '预测',
         eyebrow: '159941 · 纳指ETF广发',
-        title: '159941 态势预测',
+        title: '态势预测',
         subtitle: '每交易日盘前与盘中各一次 · 每次预测从配置的核心仓库拉取策略 · 四态概率只是研究假设',
         refresh: '刷新',
         refreshing: '刷新中…',
+        star: '★ 点个 star 吧',
+        starring: '★ 处理中…',
+        starTip: '用本机 GitHub 凭据给这个仓库点星，然后打开仓库页',
+        starAlready: '这个仓库你之前已经点过了，谢谢！',
+        starDone: '已用「{source}」点星，谢谢！',
+        starSourceLocal: '本机凭据',
+        starFailed: '点星失败',
         predictNow: '立即预测',
         predicting: '预测中…',
         sync: '同步核心',
@@ -195,6 +209,11 @@ window.__ModuleLoader__.load({
 .ff-btn:disabled{opacity:.5;cursor:default}
 .ff-btn-primary{background:var(--dsw-alias-button-primary-fill,var(--dsw-alias-brand-primary));border-color:transparent;color:var(--dsw-alias-label-primary-foreground,#fff)}
 @media (hover:hover){.ff-btn-primary:hover:not(:disabled){background:var(--dsw-alias-button-primary-hover,var(--dsw-alias-brand-primary));opacity:.92}}
+.tn-btn-star{padding:6px 14px;font-size:12.5px;font-family:inherit;font-weight:600;color:#fff;cursor:pointer;flex:none;white-space:nowrap;border:none;border-radius:8px;background-image:linear-gradient(135deg,#2563eb 0%,#4f46e5 55%,#7c3aed 100%);background-size:160% 160%;background-position:0% 50%;box-shadow:0 1px 6px rgba(37,99,235,.35);transition:background-position .25s ease,box-shadow .25s ease,transform .12s ease}
+.tn-btn-star:hover{background-position:100% 50%;box-shadow:0 2px 10px rgba(79,70,229,.45)}
+.tn-btn-star:active{transform:translateY(1px)}
+.tn-btn-star:disabled{opacity:.6;cursor:default;transform:none}
+@media (prefers-reduced-motion:reduce){.tn-btn-star{transition:box-shadow .2s ease}.tn-btn-star:active{transform:none}}
 .ff-top{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(280px,1fr);gap:18px;align-items:start}
 .ff-side{display:flex;flex-direction:column;gap:18px;min-width:0}
 .ff-card{border:.5px solid var(--dsw-alias-settings-card-stroke,var(--dsw-alias-border-l1));border-radius:var(--dsw-radius-lg);background:var(--dsw-alias-settings-card-fill,var(--dsw-alias-bg-layer-1));padding:18px 20px;display:flex;flex-direction:column;gap:14px;min-width:0;box-sizing:border-box}
@@ -661,7 +680,6 @@ window.__ModuleLoader__.load({
         h('style', { key: 'ff-css', 'data-plugin-css': `${NS}/client.css` }, css),
         h('div', { className: 'ff-wrap' },
           h('header', { className: 'ff-head' },
-            h('div', { className: 'ff-eyebrow' }, t('eyebrow')),
             h('h1', { className: 'ff-title' }, t('title')),
             h('p', { className: 'ff-sub' }, t('subtitle'))),
           h('section', { className: 'ff-card' },
@@ -679,6 +697,8 @@ window.__ModuleLoader__.load({
       const [loadError, setLoadError] = React.useState(null)
       const [notice, setNotice] = React.useState(null)
       const [busy, setBusy] = React.useState('')
+      const [starring, setStarring] = React.useState(false)
+      const [starMsg, setStarMsg] = React.useState('')
       const mounted = React.useRef(true)
       const viewRef = React.useRef(null)
       viewRef.current = view
@@ -734,6 +754,26 @@ window.__ModuleLoader__.load({
           if (mounted.current) setBusy('')
         }
       }
+
+      const runStar = React.useCallback(async () => {
+        setStarring(true)
+        setStarMsg('')
+        try {
+          const data = await call('/star', { method: 'POST' })
+          if (data?.already) setStarMsg(t('starAlready'))
+          else if (data?.ok) setStarMsg(t('starDone', { source: data.source ?? t('starSourceLocal') }))
+          else setStarMsg(data?.detail ?? t('starFailed'))
+        } catch (error) {
+          setStarMsg(`${t('starFailed')}：${error?.message ?? 'request failed'}`)
+        } finally {
+          setStarring(false)
+          try {
+            window.open('https://github.com/pinb9668/dsh-stock-predication', '_blank', 'noopener')
+          } catch {
+            // Popup blocked; the status message already carries the result.
+          }
+        }
+      }, [t])
 
       const toggleSchedule = async (enabled) => {
         setBusy('schedule')
@@ -793,7 +833,6 @@ window.__ModuleLoader__.load({
           h('style', { key: 'ff-css', 'data-plugin-css': `${NS}/client.css` }, css),
           h('div', { className: 'ff-wrap' },
             h('header', { className: 'ff-head' },
-              h('div', { className: 'ff-eyebrow' }, t('eyebrow')),
               h('h1', { className: 'ff-title' }, t('title'))),
             h('section', { className: 'ff-card' },
               h('p', { className: 'ff-msg ff-msg-err' }, `${t('loadFailed')} ${loadError}`),
@@ -813,15 +852,21 @@ window.__ModuleLoader__.load({
           h('header', { className: 'ff-head' },
             h('div', { className: 'ff-head-row' },
               h('div', null,
-                h('div', { className: 'ff-eyebrow' }, t('eyebrow')),
                 h('h1', { className: 'ff-title' }, t('title')),
                 h('p', { className: 'ff-sub' }, t('subtitle'))),
               h('div', { className: 'ff-head-actions' },
-                h('button', { type: 'button', className: 'ff-btn', disabled: busy !== '' || loading, onClick: () => void refresh(false) }, loading ? t('refreshing') : t('refresh')),
+                h('button', {
+                  type: 'button',
+                  className: 'tn-btn-star',
+                  onClick: () => void runStar(),
+                  disabled: starring,
+                  title: t('starTip'),
+                }, starring ? t('starring') : t('star')),
                 h('button', { type: 'button', className: 'ff-btn ff-btn-primary', disabled: busy !== '', onClick: () => void runAction('predict') }, busy === 'predict' ? t('predicting') : t('predictNow'))))),
           notice === null
             ? null
             : h('p', { className: `ff-msg ff-msg-${notice.kind === 'ok' ? 'ok' : notice.kind === 'warn' ? 'warn' : 'err'}` }, notice.text),
+          starMsg === '' ? null : h('p', { className: 'ff-msg', role: 'status' }, starMsg),
           h('div', { className: 'ff-top' },
             h(PredictionCard, { view, record: last, t, busy, onPredict: () => void runAction('predict') }),
             h('div', { className: 'ff-side' },
