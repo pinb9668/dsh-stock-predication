@@ -2,4 +2,4 @@
 # The browser bundle is discovered from this package's own `dsh.client` field.
 - insert:
     - id: dsh-stock-predication
-      name: '@pcbaby/dsh-stock-predication'
+      name: '@morgan9668/dsh-stock-predication'
