@@ -25,7 +25,7 @@ window.__ModuleLoader__.load({
         nav: 'Forecast',
         eyebrow: '159941 · GF NASDAQ-100 ETF',
         title: '159941 posture forecast',
-        subtitle: 'Premarket and intraday sessions each trading day · strategy pulled from Gitee before every run · four-state probabilities are research hypotheses only',
+        subtitle: 'Premarket and intraday sessions each trading day · strategy pulled from the configured core repository before every run · four-state probabilities are research hypotheses only',
         refresh: 'Refresh',
         refreshing: 'Refreshing…',
         predictNow: 'Predict now',
@@ -33,7 +33,7 @@ window.__ModuleLoader__.load({
         sync: 'Sync core',
         syncing: 'Syncing…',
         predictDone: 'Today’s prediction has been updated.',
-        syncDone: 'Prediction core refreshed from Gitee.',
+        syncDone: 'Prediction core refreshed.',
         loadFailed: 'The page could not be loaded.',
         retry: 'Retry',
         loading: 'Loading…',
@@ -41,7 +41,7 @@ window.__ModuleLoader__.load({
         todayPosture: 'Today’s posture',
         lastPrediction: 'Last prediction',
         noPrediction: 'No prediction yet',
-        noPredictionHint: 'Press “Predict now” to generate today’s four-state posture. Each run first pulls the latest strategy from Gitee.',
+        noPredictionHint: 'Press “Predict now” to generate today’s four-state posture. Each run first pulls the latest strategy from the configured core repository.',
         modelConfidence: 'Model confidence',
         probability: 'Four-state probabilities',
         evidence: 'Evidence',
@@ -55,7 +55,7 @@ window.__ModuleLoader__.load({
         dataThrough: 'Data through',
         coreVersion: 'Core strategy',
         commit: 'Commit',
-        fresh: 'Gitee latest',
+        fresh: 'Remote latest',
         cached: 'Cache fallback',
         strategy: 'Strategy version',
         today: 'Today',
@@ -77,8 +77,21 @@ window.__ModuleLoader__.load({
         autoStateOn: 'Enabled',
         autoStateOff: 'Disabled',
         coreTitle: 'Prediction core',
-        coreDesc: 'Every prediction runs git fetch against Gitee first; only a validated last-good copy is used when the remote fails.',
+        coreDesc: 'Every prediction runs git fetch against the configured core repository first; only a validated last-good copy is used when the remote fails.',
         coreNotLoaded: 'Core not loaded yet. Press “Predict now” or “Sync core”.',
+        coreRepo: 'Core repository URL',
+        coreRepoPlaceholder: 'https://gitee.com/owner/repo.git',
+        coreToken: 'Access token',
+        coreTokenHint: 'Optional. Stored as a DSH credential, never in state or logs. Leave blank to keep the existing token.',
+        coreTokenSet: 'Token set',
+        coreTokenUnset: 'No token',
+        coreEditUrl: 'Edit core strategy URL',
+        coreEditHint: 'Web page opened by “Edit core strategy”; leave blank to derive it from the repository URL.',
+        coreEditOpen: 'Edit core strategy ↗',
+        saveCore: 'Save core config',
+        savingCore: 'Saving…',
+        clearToken: 'Clear token',
+        coreSaved: 'Core repository configuration saved.',
         marketClosed: 'Market closed today',
         nextTradingDay: 'Next trading day',
         updatedAt: 'Synced at',
@@ -91,7 +104,7 @@ window.__ModuleLoader__.load({
         nav: '预测',
         eyebrow: '159941 · 纳指ETF广发',
         title: '159941 态势预测',
-        subtitle: '每交易日盘前与盘中各一次 · 每次预测自动从 Gitee 拉取核心策略 · 四态概率只是研究假设',
+        subtitle: '每交易日盘前与盘中各一次 · 每次预测从配置的核心仓库拉取策略 · 四态概率只是研究假设',
         refresh: '刷新',
         refreshing: '刷新中…',
         predictNow: '立即预测',
@@ -99,7 +112,7 @@ window.__ModuleLoader__.load({
         sync: '同步核心',
         syncing: '同步中…',
         predictDone: '今日预测已更新。',
-        syncDone: '预测核心已从 Gitee 刷新。',
+        syncDone: '预测核心已刷新。',
         loadFailed: '页面加载失败。',
         retry: '重试',
         loading: '加载中…',
@@ -107,7 +120,7 @@ window.__ModuleLoader__.load({
         todayPosture: '今日态势',
         lastPrediction: '上次预测',
         noPrediction: '尚无预测',
-        noPredictionHint: '点击「立即预测」生成今日四态态势。每次预测都会先从 Gitee 拉取最新核心策略。',
+        noPredictionHint: '点击「立即预测」生成今日四态态势。每次预测都会先从配置的核心仓库拉取最新策略。',
         modelConfidence: '模型置信度',
         probability: '四态概率',
         evidence: '判断依据',
@@ -121,7 +134,7 @@ window.__ModuleLoader__.load({
         dataThrough: '数据截至',
         coreVersion: '核心策略',
         commit: '提交',
-        fresh: 'Gitee 最新',
+        fresh: '远端最新',
         cached: '缓存回退',
         strategy: '策略版本',
         today: '今日',
@@ -143,8 +156,21 @@ window.__ModuleLoader__.load({
         autoStateOn: '已开启',
         autoStateOff: '已关闭',
         coreTitle: '预测核心',
-        coreDesc: '每次预测前都会对 Gitee 仓库执行 git fetch；只有远端失败时，才回退到最近一次验证通过的缓存。',
+        coreDesc: '每次预测前都会对配置的核心仓库执行 git fetch；只有远端失败时，才回退到最近一次验证通过的缓存。',
         coreNotLoaded: '尚未加载核心。点击「立即预测」或「同步核心」。',
+        coreRepo: '核心思路仓库地址',
+        coreRepoPlaceholder: 'https://gitee.com/owner/repo.git',
+        coreToken: '访问令牌',
+        coreTokenHint: '可选。保存为 DSH 凭据，不写入状态或日志；留空表示保持现有令牌。',
+        coreTokenSet: '令牌已设置',
+        coreTokenUnset: '未设置令牌',
+        coreEditUrl: '修改核心思路入口 URL',
+        coreEditHint: '点击“修改核心思路”打开的网页；留空则按仓库地址推导默认入口。',
+        coreEditOpen: '修改核心思路 ↗',
+        saveCore: '保存核心配置',
+        savingCore: '保存中…',
+        clearToken: '清除令牌',
+        coreSaved: '核心仓库配置已保存。',
         marketClosed: '今日休市',
         nextTradingDay: '下一交易日',
         updatedAt: '同步于',
@@ -250,6 +276,11 @@ window.__ModuleLoader__.load({
 .ff-task-error{grid-column:1/-1;color:var(--dsw-alias-state-warn-primary);font-size:11px;line-height:17px}
 .ff-core-url{font-family:var(--dsw-font-family-code-default,monospace);font-size:11px;line-height:18px;color:var(--dsw-alias-label-secondary);word-break:break-all}
 .ff-core-meta{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;font-size:11px;line-height:18px;color:var(--dsw-alias-label-secondary)}
+.ff-core-form{display:flex;flex-direction:column;gap:10px}
+.ff-core-field{display:flex;flex-direction:column;gap:4px;min-width:0}
+.ff-core-field span{font-size:11px;line-height:18px;color:var(--dsw-alias-label-secondary)}
+.ff-core-actions{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.ff-core-link{text-decoration:none}
 .ff-history{display:flex;flex-direction:column;gap:0}
 .ff-history-row{display:grid;grid-template-columns:112px 32px minmax(90px,1fr) 76px minmax(90px,1fr) 88px;align-items:center;gap:10px;padding:9px 2px;border-top:.5px solid var(--dsw-alias-border-l1);font-size:12px;line-height:18px}
 .ff-history-row:first-child{border-top:none}
@@ -513,15 +544,77 @@ window.__ModuleLoader__.load({
     }
 
     function CoreCard(props) {
-      const { view, t, busy, onSync } = props
+      const { view, t, busy, onSync, onSaveCore, onClearToken } = props
       const core = view.core ?? {}
+      const config = view.config ?? {}
       const loaded = typeof core.version === 'string' && core.version !== ''
+      const [coreUrlDraft, setCoreUrlDraft] = React.useState(config.coreUrl ?? '')
+      const [editUrlDraft, setEditUrlDraft] = React.useState(config.coreEditUrl ?? '')
+      const [tokenDraft, setTokenDraft] = React.useState('')
+      React.useEffect(() => {
+        setCoreUrlDraft(config.coreUrl ?? '')
+        setEditUrlDraft(config.coreEditUrl ?? '')
+      }, [config.coreUrl, config.coreEditUrl])
+      React.useEffect(() => {
+        setTokenDraft('')
+      }, [config.tokenSet])
+      const tokenSet = config.tokenSet === true
+      const editHref = typeof config.coreEditUrl === 'string' && /^https?:\/\//i.test(config.coreEditUrl) ? config.coreEditUrl : null
+      const saveDisabled = busy !== ''
       return h('section', { className: 'ff-card' },
         h('div', { className: 'ff-card-head' },
           h('h2', { className: 'ff-card-title' }, t('coreTitle')),
-          h('button', { type: 'button', className: 'ff-btn', disabled: busy !== '', onClick: onSync }, busy === 'sync' ? t('syncing') : t('sync'))),
+          h('div', { className: 'ff-core-actions' },
+            h('button', { type: 'button', className: 'ff-btn', disabled: saveDisabled, onClick: onSync }, busy === 'sync' ? t('syncing') : t('sync')),
+            editHref === null ? null : h('a', { className: 'ff-btn ff-core-link', href: editHref, target: '_blank', rel: 'noreferrer' }, t('coreEditOpen')))),
         h('p', { className: 'ff-hint' }, t('coreDesc')),
-        h('div', { className: 'ff-core-url' }, view.config?.coreUrl ?? 'https://gitee.com/pcbaby/dsh-finance-core.git'),
+        h('div', { className: 'ff-core-form' },
+          h('label', { className: 'ff-core-field' },
+            h('span', null, t('coreRepo')),
+            h('input', {
+              type: 'text',
+              className: 'ff-input',
+              value: coreUrlDraft,
+              placeholder: t('coreRepoPlaceholder'),
+              disabled: saveDisabled,
+              onChange: event => setCoreUrlDraft(event.target.value),
+            })),
+          h('label', { className: 'ff-core-field' },
+            h('span', null, `${t('coreToken')} · ${tokenSet ? t('coreTokenSet') : t('coreTokenUnset')}`),
+            h('input', {
+              type: 'password',
+              className: 'ff-input',
+              value: tokenDraft,
+              autoComplete: 'off',
+              placeholder: tokenSet ? (config.tokenPreview || t('coreTokenSet')) : t('coreTokenUnset'),
+              disabled: saveDisabled,
+              onChange: event => setTokenDraft(event.target.value),
+            })),
+          h('p', { className: 'ff-hint' }, t('coreTokenHint')),
+          h('label', { className: 'ff-core-field' },
+            h('span', null, t('coreEditUrl')),
+            h('input', {
+              type: 'url',
+              className: 'ff-input',
+              value: editUrlDraft,
+              placeholder: 'https://gitee.com/owner/repo/edit/master/strategy.json',
+              disabled: saveDisabled,
+              onChange: event => setEditUrlDraft(event.target.value),
+            })),
+          h('p', { className: 'ff-hint' }, t('coreEditHint')),
+          h('div', { className: 'ff-core-actions' },
+            h('button', {
+              type: 'button',
+              className: 'ff-btn ff-btn-primary',
+              disabled: saveDisabled,
+              onClick: () => onSaveCore({ coreUrl: coreUrlDraft, coreEditUrl: editUrlDraft, token: tokenDraft }),
+            }, busy === 'core-config' ? t('savingCore') : t('saveCore')),
+            tokenSet ? h('button', {
+              type: 'button',
+              className: 'ff-btn',
+              disabled: saveDisabled,
+              onClick: () => onClearToken({ coreUrl: coreUrlDraft, coreEditUrl: editUrlDraft }),
+            }, t('clearToken')) : null)),
         loaded
           ? h('div', { className: 'ff-core-meta' },
             h('span', null, `${t('strategy')} ${core.version}`),
@@ -529,7 +622,8 @@ window.__ModuleLoader__.load({
             h('span', null, `${t('commit')} ${shortCommit(core.commit)}`),
             h('span', null, '·'),
             h('span', null, `${t('updatedAt')} ${formatTime(core.syncedAt)}`),
-            h('span', { className: `ff-tag ${core.fresh ? 'ff-tag-ok' : 'ff-tag-warn'}` }, core.fresh ? t('fresh') : t('cached')))
+            h('span', { className: `ff-tag ${core.fresh ? 'ff-tag-ok' : 'ff-tag-warn'}` }, core.fresh ? t('fresh') : t('cached')),
+            h('span', { className: `ff-tag ${tokenSet ? 'ff-tag-ok' : ''}` }, tokenSet ? t('coreTokenSet') : t('coreTokenUnset')))
           : h('p', { className: 'ff-hint' }, t('coreNotLoaded')),
         core.error ? h('p', { className: 'ff-msg ff-msg-warn' }, core.error) : null,
         Array.isArray(core.warnings) && core.warnings.length > 0
@@ -673,6 +767,26 @@ window.__ModuleLoader__.load({
         }
       }
 
+      const saveCore = async (payload) => {
+        setBusy('core-config')
+        setNotice(null)
+        try {
+          const result = await call('/core-config', { method: 'POST', body: payload })
+          if (mounted.current) {
+            setView(result.view)
+            setNotice({ kind: 'ok', text: t('coreSaved') })
+          }
+        } catch (error) {
+          if (mounted.current) setNotice({ kind: 'err', text: error?.message ?? 'request failed' })
+        } finally {
+          if (mounted.current) setBusy('')
+        }
+      }
+
+      const clearCoreToken = async (payload) => {
+        await saveCore({ ...payload, clearToken: true })
+      }
+
       if (loading && view === null) return h(LoadingPage, { t })
       if (loadError !== null && view === null) {
         return h('div', { className: 'ff-root' },
@@ -712,7 +826,14 @@ window.__ModuleLoader__.load({
             h(PredictionCard, { view, record: last, t, busy, onPredict: () => void runAction('predict') }),
             h('div', { className: 'ff-side' },
               h(ScheduleCard, { view, t, busy, onToggle: enabled => void toggleSchedule(enabled), onSaveTimes: times => void saveTimes(times) }),
-              h(CoreCard, { view, t, busy, onSync: () => void runAction('sync') }))),
+              h(CoreCard, {
+                view,
+                t,
+                busy,
+                onSync: () => void runAction('sync'),
+                onSaveCore: payload => void saveCore(payload),
+                onClearToken: payload => void clearCoreToken(payload),
+              }))),
           h(HistoryCard, { history, t, today: view.date }),
           h('p', { className: 'ff-disclaimer' }, view.disclaimer ?? t('disclaimer'))))
     }
