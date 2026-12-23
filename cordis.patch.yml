@@ -1,0 +1,5 @@
+# Package layer for the 159941 premarket/intraday four-state predictor.
+# The browser bundle is discovered from this package's own `dsh.client` field.
+- insert:
+    - id: dsh-stock-predication
+      name: '@pcbaby/dsh-stock-predication'
