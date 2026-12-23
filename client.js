@@ -5,7 +5,7 @@
  * stays on the Host; this module only renders `/dsh-stock-predication/*` JSON.
  */
 window.__ModuleLoader__.load({
-  id: '@pcbaby/dsh-stock-predication',
+  id: '@morgan9668/dsh-stock-predication',
   factory(require) {
     const React = require('react')
     const h = React.createElement
