@@ -17,6 +17,7 @@ import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync 
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
+import { starRepository } from './star.js'
 
 const execFileAsync = promisify(execFile)
 
@@ -32,6 +33,7 @@ const SHANGHAI_TZ = 'Asia/Shanghai'
 const CORE_URL = 'https://gitee.com/pcbaby/dsh-finance-core.git'
 const DEFAULT_CORE_EDIT_URL = 'https://gitee.com/pcbaby/dsh-finance-core/edit/master/strategy.json'
 const CORE_TOKEN_RECORD = 'dsh-stock-predication/core-token'
+const STAR_REPO = 'pinb9668/dsh-stock-predication'
 const GIT_TIMEOUT_MS = 100_000
 const GIT_LOCAL_TIMEOUT_MS = 30_000
 const DATA_TIMEOUT_MS = 15_000
@@ -2082,6 +2084,31 @@ function mountRoutes(host, rootCtx) {
     POST: async body => {
       await configureCore(rootCtx, body)
       return { ok: true, view: await buildView(rootCtx) }
+    },
+  })
+
+  route(`${ROUTE_ROOT}/star`, {
+    POST: async () => {
+      let fallbackToken
+      let fallbackSource
+      const credentials = rootCtx.get('credentials')
+      if (credentials !== undefined) {
+        for (const record of ['ai-product-flow/git-token', 'dsh-product-flow/git-token']) {
+          try {
+            const stored = await credentials.readRecord(record)
+            const value = stored?.payload?.value
+            if (typeof value === 'string' && value.trim() !== '') {
+              fallbackToken = value.trim()
+              fallbackSource = '本机凭据'
+              break
+            }
+          } catch {
+            // Try the next local credential source.
+          }
+        }
+      }
+      const result = await starRepository({ ownerRepo: STAR_REPO, fallbackToken, fallbackSource })
+      return { ...result, repo: STAR_REPO }
     },
   })
 
