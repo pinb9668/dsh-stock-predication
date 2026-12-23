@@ -1,7 +1,7 @@
 {
   "name": "@morgan9668/dsh-stock-predication",
-  "version": "1.1.0",
-  "description": "Daily 09:00 and 10:30 four-state posture prediction for 159941 (纳指ETF广发), with a strictly ordered QQQ, five-day anti-repeat, catch-up gap and A-share preference model loaded from Gitee on every run.",
+  "version": "1.2.0",
+  "description": "Daily 09:00 and 10:30 four-state posture prediction for 159941 (纳指ETF广发), with a strictly ordered QQQ, five-day anti-repeat, catch-up gap and A-share preference model loaded from a configurable Git core repository.",
   "type": "module",
   "license": "MIT",
   "repository": {
