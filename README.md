@@ -77,7 +77,7 @@ git clone https://github.com/pinb9668/dsh-stock-predication.git
 dsh plugin --profile <name> add file:/absolute/path/to/dsh-stock-predication
 ```
 
-npm 包发布后的前 24 小时内，pnpm 可能仍解析到旧版本；需要立即安装时可显式指定 `@morgan9668/dsh-stock-predication@1.3.0`。本包不运行安装脚本，不引入第三方依赖。
+npm 包发布后的前 24 小时内，pnpm 可能仍解析到旧版本；需要立即安装时可显式指定 `@morgan9668/dsh-stock-predication@1.3.1`。本包不运行安装脚本，不引入第三方依赖。
 
 ## 核心仓库、令牌与修改入口
 
