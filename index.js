@@ -955,7 +955,12 @@ async function fetchJson(url, options = {}) {
   } catch (error) {
     if (options.signal?.aborted) throw new Error('行情请求已取消')
     if (timedOut) throw new Error(`行情请求超时（${timeout}ms）`)
-    throw error
+    const cause = error?.cause
+    const causeText = [cause?.code, cause?.message].filter(Boolean).join('：')
+    const host = (() => {
+      try { return new URL(url).hostname } catch { return '数据源' }
+    })()
+    throw new Error(`行情数据请求失败（${host}）：${error?.message ?? 'fetch failed'}${causeText ? `；原因：${causeText}` : ''}`)
   } finally {
     clearTimeout(timer)
     if (options.signal !== undefined) options.signal.removeEventListener('abort', abortFromCaller)
@@ -997,6 +1002,126 @@ async function fetchKlineSeries(secid, limit, signal, options = {}) {
     .sort((left, right) => left.date.localeCompare(right.date))
 }
 
+function shiftDate(date, days) {
+  const [year, month, day] = String(date).split('-').map(Number)
+  return new Date(Date.UTC(year, month - 1, day + days)).toISOString().slice(0, 10)
+}
+
+function tencentCodeFor(secid, role = '') {
+  const [market, code] = String(secid).split('.')
+  if (role === 'qqq' || market === '105' || market === '106') return `us${code}.OQ`
+  if (market === '1') return `sh${code}`
+  if (market === '0') return `sz${code}`
+  return code
+}
+
+function parseTencentBars(rows) {
+  return rows.map(row => {
+    if (!Array.isArray(row) || row.length < 6) throw new Error('腾讯日线字段不足')
+    const [date, open, close, high, low, volume] = row
+    return {
+      date,
+      open: Number(open),
+      close: Number(close),
+      high: Number(high),
+      low: Number(low),
+      volume: Number(volume),
+      amount: 0,
+      amplitude: 0,
+      pct: 0,
+      change: 0,
+      turnover: 0,
+    }
+  }).filter(bar => /^\d{4}-\d{2}-\d{2}$/.test(bar.date) && [bar.open, bar.close, bar.high, bar.low].every(Number.isFinite))
+    .sort((left, right) => left.date.localeCompare(right.date))
+}
+
+async function fetchTencentDaily(secid, limit, signal, options = {}) {
+  const code = tencentCodeFor(secid, options.role)
+  const count = Math.max(Number(limit) || 60, 60)
+  const isUs = options.role === 'qqq' || /^10[56]\./.test(secid)
+  const end = options.targetDate ?? shanghaiDate()
+  const start = shiftDate(end, -320)
+  const param = isUs ? `${code},day,${start},${end},${count},qfq` : `${code},day,,,${count},qfq`
+  const payload = await fetchJson(`https://web.ifzq.gtimg.cn/appstock/app/fqkline/get?param=${param}`, { signal })
+  const entry = payload?.data?.[code]
+  const rows = Array.isArray(entry?.qfqday) ? entry.qfqday : Array.isArray(entry?.day) ? entry.day : null
+  if (rows === null || rows.length === 0) throw new Error(`腾讯未返回 ${code} 的日线数据`)
+  const bars = parseTencentBars(rows)
+  if (bars.length === 0) throw new Error(`腾讯未返回有效的 ${code} 日线数据`)
+  return bars
+}
+
+async function fetchTencentMinute(secid, targetDate, signal) {
+  const code = tencentCodeFor(secid, 'index')
+  const payload = await fetchJson(`https://web.ifzq.gtimg.cn/appstock/app/minute/query?code=${encodeURIComponent(code)}`, { signal })
+  const block = payload?.data?.[code]
+  const rawDate = String(block?.data?.date ?? '')
+  const date = rawDate.length === 8 ? `${rawDate.slice(0, 4)}-${rawDate.slice(4, 6)}-${rawDate.slice(6, 8)}` : rawDate
+  if (date !== targetDate || !Array.isArray(block?.data?.data)) return []
+  return block.data.data.map(line => {
+    const parts = String(line).trim().split(/\s+/)
+    if (parts.length < 2 || !/^\d{4}$/.test(parts[0])) return null
+    const time = `${parts[0].slice(0, 2)}:${parts[0].slice(2, 4)}`
+    const price = Number(parts[1])
+    if (!Number.isFinite(price)) return null
+    return {
+      date: `${targetDate} ${time}`,
+      open: price,
+      close: price,
+      high: price,
+      low: price,
+      volume: Number(parts[2]) || 0,
+      amount: Number(parts[3]) || 0,
+      amplitude: 0,
+      pct: 0,
+      change: 0,
+      turnover: 0,
+    }
+  }).filter(Boolean).sort((left, right) => left.date.localeCompare(right.date))
+}
+
+async function fetchFrankfurterFx(targetDate, signal) {
+  const end = shiftDate(targetDate, -1)
+  const start = shiftDate(end, -12)
+  const payload = await fetchJson(`https://api.frankfurter.app/${start}..${end}?from=USD&to=CNY`, { signal })
+  const rates = payload?.rates
+  if (!rates || typeof rates !== 'object') throw new Error('Frankfurter 未返回汇率时间序列')
+  const bars = Object.entries(rates)
+    .filter(([date, value]) => /^\d{4}-\d{2}-\d{2}$/.test(date) && date < targetDate && Number.isFinite(Number(value?.CNY)))
+    .map(([date, value]) => {
+      const rate = Number(value.CNY)
+      return {
+        date,
+        open: rate,
+        close: rate,
+        high: rate,
+        low: rate,
+        volume: 0,
+        amount: 0,
+        amplitude: 0,
+        pct: 0,
+        change: 0,
+        turnover: 0,
+      }
+    })
+    .sort((left, right) => left.date.localeCompare(right.date))
+  if (bars.length < 2) throw new Error('Frankfurter 可用的 USD/CNY 日线不足')
+  return bars
+}
+
+async function fetchWithFallback(label, primary, fallback) {
+  try {
+    return { bars: await primary(), usedFallback: false }
+  } catch (primaryError) {
+    try {
+      return { bars: await fallback(), usedFallback: true, primaryError: errorMessage(primaryError) }
+    } catch (fallbackError) {
+      throw new Error(`${label} 行情获取失败：主数据源 ${errorMessage(primaryError)}；备用数据源 ${errorMessage(fallbackError)}`)
+    }
+  }
+}
+
 async function fetchMarketData(strategy, targetDate, signal, slot = 'premarket') {
   const data = strategy.data
   const etfLimit = Math.max(Number(data.etf.lookback) || 60, 60)
@@ -1004,14 +1129,50 @@ async function fetchMarketData(strategy, targetDate, signal, slot = 'premarket')
   const fxLimit = Math.max(Number(data.fx.lookback) || 30, 30)
   const domesticKeys = Object.keys(data.domesticIndices ?? {})
   const domesticLimit = Math.max(Number(data.domesticLookback) || 40, 30)
-  const [etf, qqq, fx, ...domesticResults] = await Promise.all([
-    fetchKlineSeries(data.etf.secid, etfLimit, signal),
-    fetchKlineSeries(data.nasdaqProxy.secid, qqqLimit, signal),
-    fetchKlineSeries(data.fx.secid, fxLimit, signal),
-    ...domesticKeys.map(key => fetchKlineSeries(data.domesticIndices[key].secid, domesticLimit, signal)
-      .then(bars => ({ bars, error: '' }))
-      .catch(error => ({ bars: [], error: errorMessage(error) }))),
+  let usedFallback = false
+  const warnings = []
+  const [etfResult, qqqResult, fxResult, ...domesticResults] = await Promise.all([
+    fetchWithFallback('159941 日线',
+      () => fetchKlineSeries(data.etf.secid, etfLimit, signal),
+      () => fetchTencentDaily(data.etf.secid, etfLimit, signal, { role: 'etf', targetDate })),
+    fetchWithFallback('QQQ 日线',
+      () => fetchKlineSeries(data.nasdaqProxy.secid, qqqLimit, signal),
+      () => fetchTencentDaily(data.nasdaqProxy.secid, qqqLimit, signal, { role: 'qqq', targetDate })),
+    (async () => {
+      try {
+        return { bars: await fetchKlineSeries(data.fx.secid, fxLimit, signal), usedFallback: false }
+      } catch (primaryError) {
+        try {
+          return { bars: await fetchFrankfurterFx(targetDate, signal), usedFallback: true, fxSource: 'frankfurter', primaryError: errorMessage(primaryError) }
+        } catch (fallbackError) {
+          const previous = shiftDate(targetDate, -2)
+          const latest = shiftDate(targetDate, -1)
+          const synthetic = date => ({ date, open: 1, close: 1, high: 1, low: 1, volume: 0, amount: 0, amplitude: 0, pct: 0, change: 0, turnover: 0 })
+          return {
+            bars: [synthetic(previous), synthetic(latest)],
+            usedFallback: true,
+            fxSource: 'placeholder',
+            primaryError: errorMessage(primaryError),
+            fallbackError: errorMessage(fallbackError),
+          }
+        }
+      }
+    })(),
+    ...domesticKeys.map(key => fetchWithFallback(`A股指数 ${data.domesticIndices[key].name}`,
+      () => fetchKlineSeries(data.domesticIndices[key].secid, domesticLimit, signal),
+      () => fetchTencentDaily(data.domesticIndices[key].secid, domesticLimit, signal, { role: 'index', targetDate }))
+      .then(result => ({ ...result, error: '' }))
+      .catch(error => ({ bars: [], usedFallback: false, error: errorMessage(error) }))),
   ])
+  if (etfResult.usedFallback || qqqResult.usedFallback || domesticResults.some(item => item.usedFallback)) usedFallback = true
+  if (fxResult.usedFallback) {
+    if (fxResult.fxSource === 'placeholder') warnings.push('USD/CNH 汇率数据源不可用，汇率因子使用占位值且不参与评分。')
+    else warnings.push('USD/CNH 主数据源不可用，已回退到 Frankfurter USD/CNY 代理（该因子不参与评分）。')
+  }
+  if (usedFallback) warnings.push('东方财富行情源当前不可用，已自动切换到腾讯行情备用源。')
+  const etf = etfResult.bars
+  const qqq = qqqResult.bars
+  const fx = fxResult.bars
   const before = bars => bars.filter(bar => bar.date < targetDate)
   const indices = {}
   const indexErrors = {}
@@ -1022,19 +1183,36 @@ async function fetchMarketData(strategy, targetDate, signal, slot = 'premarket')
   const intraday = {}
   const intradayErrors = {}
   if (slot === 'intraday') {
-    const results = await Promise.all(domesticKeys.map(key => fetchKlineSeries(
-      data.domesticIndices[key].secid,
-      80,
-      signal,
-      { klt: data.intradayKlt, fqt: 1 },
-    ).then(bars => ({ bars, error: '' }))
-      .catch(error => ({ bars: [], error: errorMessage(error) }))))
+    const cutoff = strategy.data.intradayCutoff ?? '10:30'
+    const results = await Promise.all(domesticKeys.map(async key => {
+      const secid = data.domesticIndices[key].secid
+      let primaryBars = []
+      let primaryError = ''
+      try {
+        primaryBars = await fetchKlineSeries(secid, 80, signal, { klt: data.intradayKlt, fqt: 1 })
+      } catch (error) {
+        primaryError = errorMessage(error)
+      }
+      const validPrimary = primaryBars.filter(bar => bar.date.startsWith(`${targetDate} `) && bar.date.slice(11, 16) <= cutoff)
+      if (validPrimary.length > 0) return { bars: primaryBars, error: '', warning: '', usedFallback: false }
+      try {
+        const bars = await fetchTencentMinute(secid, targetDate, signal)
+        if (bars.length === 0) throw new Error('腾讯分钟接口未返回当日数据')
+        return { bars, error: '', warning: '', usedFallback: true }
+      } catch (fallbackError) {
+        return { bars: primaryBars, error: primaryError || errorMessage(fallbackError), warning: '', usedFallback: false }
+      }
+    }))
     domesticKeys.forEach((key, index) => {
       intraday[key] = results[index].bars
       if (results[index].error) intradayErrors[key] = results[index].error
+      if (results[index].usedFallback) {
+        usedFallback = true
+      }
     })
+    if (usedFallback && !warnings.some(item => item.includes('腾讯行情备用源'))) warnings.push('东方财富行情源当前不可用，已自动切换到腾讯行情备用源。')
   }
-  return { etf: before(etf), qqq: before(qqq), fx: before(fx), indices, indexErrors, intraday, intradayErrors }
+  return { etf: before(etf), qqq: before(qqq), fx: before(fx), indices, indexErrors, intraday, intradayErrors, warnings }
 }
 
 function average(values) {
@@ -1514,7 +1692,7 @@ async function doRunPrediction(options = {}) {
 
   const series = await fetchMarketData(core.strategy, targetDate, signal, slot)
   const featureSet = computeFeatures(core.strategy, series, targetDate, slot, now)
-  const warnings = [...featureSet.warnings, ...dataWarnings(featureSet, targetDate)]
+  const warnings = [...(series.warnings ?? []), ...featureSet.warnings, ...dataWarnings(featureSet, targetDate)]
   if (market.warning) warnings.push(market.warning)
   const result = computePrediction(core.strategy, featureSet, core.meta, warnings, now, slot)
   result.labels = core.strategy.labels.map(label => ({ key: label.key, name: label.name }))
